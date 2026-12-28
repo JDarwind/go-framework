@@ -17,6 +17,7 @@ type PostgresPGXNativeDriver struct {
 }
 
 func NewPostgresPGXNative(config PostgresConfig) *PostgresPGXNativeDriver {
+	normalizeConfig(&config)
 	return &PostgresPGXNativeDriver{
 		postgresConfig: config,
 	}
@@ -27,21 +28,10 @@ func (p *PostgresPGXNativeDriver) Connect() error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
-	dsn := fmt.Sprintf(
-		"postgres://%s:%s@%s:%s/%s?sslmode=%s&search_path=%s",
-		p.postgresConfig.Username,
-		p.postgresConfig.Password,
-		p.postgresConfig.Host,
-		p.postgresConfig.Port,
-		p.postgresConfig.Database,
-		*p.postgresConfig.SslMode,
-		p.postgresConfig.Schema,
-	)
-
 	ctx, cancel := context.WithTimeout(context.Background(), p.postgresConfig.MaxConnnectionTimeout)
 	defer cancel()
 
-	cfg, err := pgxpool.ParseConfig(dsn)
+	cfg, err := pgxpool.ParseConfig(dsn(p.postgresConfig))
 	if err != nil {
 		return err
 	}

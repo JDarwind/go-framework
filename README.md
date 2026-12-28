@@ -14,6 +14,34 @@ This project is not affiliated with the Go authors or maintainers. It contains o
 
 Pass a function returning your `*types.Config` as `config.ConfigOptions.Config`: it overrides the server settings and carries your own values in `ApplicationConfigs`. Use `config.GetEnv(name, default)` to read environment variables. Empty server fields default to port `APP_PORT` (or `8081`) and prefix `/`.
 
+## Features
+
+The application only switches features on or off; each one takes its settings from your `types.Config`.
+
+```go
+err := feature.Start(configurations, feature.Flags{feature.Database: true})
+```
+
+| Feature | What it does | Configuration | Environment |
+|---|---|---|---|
+| `feature.Database` | Connects every declared database at startup and registers it in `database.GetDatabaseManager()` | `Databases`: `postgres.FromEnv`, `postgres.StdlibFromEnv` or `mysql.FromEnv` | see below |
+
+```go
+Databases: map[string]database.Connector{"default": postgres.FromEnv},
+```
+
+| Variable | Default |
+|---|---|
+| `DB_HOST` | `localhost` |
+| `DB_PORT` | `5432` (Postgres), `3306` (MySQL) |
+| `DB_DATABASE` | required |
+| `DB_USERNAME` | required |
+| `DB_PASSWORD` | empty |
+| `DB_SCHEMA` (Postgres) | `public` |
+| `DB_SSLMODE` (Postgres) | `disable` |
+
+Connections other than `default` add their name: `analytics` reads `DB_ANALYTICS_HOST` and so on.
+
 ## Versioning
 
 Every push to `master` creates the next patch tag (first one: `v0.0.1`). To raise minor or major, tag by hand in the same push; numbering continues from there:

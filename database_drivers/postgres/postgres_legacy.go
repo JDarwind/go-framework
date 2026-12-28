@@ -16,6 +16,7 @@ type PostgresPGXStdDriver struct {
 }
 
 func NewPostgresPGXStdlib(config PostgresConfig) *PostgresPGXStdDriver {
+	normalizeConfig(&config)
 	return &PostgresPGXStdDriver{
 		postgresConfig: config,
 	}
@@ -26,18 +27,7 @@ func (p *PostgresPGXStdDriver) Connect() error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
-	dsn := fmt.Sprintf(
-		"postgres://%s:%s@%s:%s/%s?sslmode=%s&search_path=%s",
-		p.postgresConfig.Username,
-		p.postgresConfig.Password,
-		p.postgresConfig.Host,
-		p.postgresConfig.Port,
-		p.postgresConfig.Database,
-		*p.postgresConfig.SslMode,
-		p.postgresConfig.Schema,
-	)
-
-	db, err := sql.Open("pgx", dsn)
+	db, err := sql.Open("pgx", dsn(p.postgresConfig))
 	if err != nil {
 		return err
 	}

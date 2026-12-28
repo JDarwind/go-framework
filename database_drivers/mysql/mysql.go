@@ -4,7 +4,6 @@ import (
 	"database/sql"
 	"fmt"
 	"github.com/JDarwind/go-framework/database"
-	_ "github.com/go-sql-driver/mysql"
 	"sync"
 )
 
@@ -55,16 +54,7 @@ func (m *MysqlDriver) open() error {
 		return fmt.Errorf("mysql database already connected")
 	}
 
-	dsn := fmt.Sprintf(
-		"%s:%s@tcp(%s:%d)/%s?parseTime=true&interpolateParams=false",
-		m.cfg.Username,
-		m.cfg.Password,
-		m.cfg.Host,
-		m.cfg.Port,
-		m.cfg.Database,
-	)
-
-	db, err := sql.Open("mysql", dsn)
+	db, err := sql.Open("mysql", dsn(m.cfg))
 	if err != nil {
 		return err
 	}
