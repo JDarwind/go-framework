@@ -6,7 +6,23 @@ Core logic used by [go-skeleton-starter](https://github.com/JDarwind/go-skeleton
 go get github.com/JDarwind/go-framework
 ```
 
+## Important
+
+This project is not affiliated with the Go authors or maintainers. It contains opinionated code meant to speed up bootstrapping and must not be considered production-ready by design: use it at your own risk.
+
+## Configuration
+
 Project settings come from `config.ConfigOptions.ProjectConfig`; without it the port is `APP_PORT` (default `8081`) and the prefix is `/`.
+
+## Versioning
+
+Every push to `master` creates the next patch tag (first one: `v0.0.1`). To raise minor or major, tag by hand in the same push; numbering continues from there:
+
+```bash
+git tag v1.0.0 && git push origin master v1.0.0
+```
+
+From `v2.0.0` on, Go also requires the `/v2` suffix in the module path.
 
 ## Tests
 
