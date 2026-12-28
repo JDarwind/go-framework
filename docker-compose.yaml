@@ -1,0 +1,20 @@
+# Databases for the integration tests (see tests/.env.test.example).
+services:
+  mysql:
+    image: mysql:latest
+    environment:
+      MYSQL_ROOT_PASSWORD: my-secret-pw
+      MYSQL_DATABASE: my_database
+      MYSQL_USER: app_user
+      MYSQL_PASSWORD: app_pwd
+    ports:
+      - "3306:3306"
+
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_PASSWORD: postgres_pwd
+      POSTGRES_USER: postgres_usr
+      POSTGRES_DB: postgres
+    ports:
+      - "5433:5432"
