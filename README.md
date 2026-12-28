@@ -12,7 +12,7 @@ This project is not affiliated with the Go authors or maintainers. It contains o
 
 ## Configuration
 
-Project settings come from `config.ConfigOptions.ProjectConfig`; without it the port is `APP_PORT` (default `8081`) and the prefix is `/`.
+Pass a function returning your `*types.Config` as `config.ConfigOptions.Config`: it overrides the server settings and carries your own values in `ApplicationConfigs`. Use `config.GetEnv(name, default)` to read environment variables. Empty server fields default to port `APP_PORT` (or `8081`) and prefix `/`.
 
 ## Versioning
 

@@ -11,10 +11,8 @@ import (
 
 type ConfigOptions struct {
 	EnvironmentFileLocaltion string
-	ApplicationConfigs       any
-	// Both hooks run after the .env file is loaded.
-	ProjectConfig     func() *types.ProjectConfig
-	ApplicationConfig func(any) any
+	// Config returns the application's settings. It is called after the .env file is loaded.
+	Config func() *types.Config
 }
 
 type ConfigManager struct {
@@ -51,8 +49,6 @@ func (cm *ConfigManager) loadConfig(options *ConfigOptions) *types.Config {
 		return cm.configurations
 	}
 
-	cm.configurations = &types.Config{}
-
 	envFile, err := filepath.Abs(cm.environmentFileLocaltion)
 	if err != nil {
 		log.Fatal(err)
@@ -60,25 +56,36 @@ func (cm *ConfigManager) loadConfig(options *ConfigOptions) *types.Config {
 
 	_ = godotenv.Load(envFile)
 
-	projectConfig := options.ProjectConfig
-	if projectConfig == nil {
-		projectConfig = defaultProjectConfig
+	if options.Config != nil {
+		cm.configurations = options.Config()
 	}
-	cm.configurations.ProjectConfig = projectConfig()
-
-	cm.configurations.ApplicationConfigs = options.ApplicationConfigs
-	if options.ApplicationConfig != nil {
-		cm.configurations.ApplicationConfigs = options.ApplicationConfig(options.ApplicationConfigs)
+	if cm.configurations == nil {
+		cm.configurations = &types.Config{}
 	}
+	applyDefaults(cm.configurations)
 	return cm.configurations
 }
 
-func defaultProjectConfig() *types.ProjectConfig {
-	port := os.Getenv("APP_PORT")
-	if port == "" {
-		port = "8081"
+// applyDefaults fills only what the application left empty.
+func applyDefaults(cfg *types.Config) {
+	if cfg.ProjectConfig == nil {
+		cfg.ProjectConfig = &types.ProjectConfig{}
 	}
-	return &types.ProjectConfig{Server: types.Server{Prefix: "/", Port: port}}
+	server := &cfg.ProjectConfig.Server
+	if server.Port == "" {
+		server.Port = GetEnv("APP_PORT", "8081")
+	}
+	if server.Prefix == "" {
+		server.Prefix = "/"
+	}
+}
+
+// GetEnv returns the environment variable, or defaultValue when it is unset or empty.
+func GetEnv(name string, defaultValue string) string {
+	if env := os.Getenv(name); env != "" {
+		return env
+	}
+	return defaultValue
 }
 
 func GetConfigManager() *ConfigManager {
