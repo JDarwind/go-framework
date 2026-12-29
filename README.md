@@ -64,7 +64,7 @@ go test ./...
 
 **HTTP Server**
 - **Config:** use `config.NewConfigManager` to initialize configuration (optionally pass `ConfigOptions`).
-- **Example router:** `internals/routes.NewRouter()` in the starter is a simple example using `network/httpkit` and middlewares in `internals/middlewares`.
+- **Example router:** `internals/routes.NewRouter()` in the starter is a simple example using `network/httpkit`.
 - **Init mux:** pass your router to `server.InitMuxWithRoutes(router)` to get a `*http.ServeMux` that respects the configured prefix.
 - **Start server:** read the port from `config.GetConfigManager().GetConfig().ProjectConfig.Server.Port` and call `http.ListenAndServe`.
 
@@ -100,53 +100,86 @@ func main() {
 }
 ```
 
-**Requests and Validation**
-- Use `network/httpkit.ValidateRequest[T]` to bind and validate incoming requests. For non-GET methods it decodes the JSON body into the provided struct; it also binds query params when struct fields contain `query` tags.
-- `ValidateRequest` returns the parsed value (as `any`) and a `map[string][]string` of validation errors (or `nil`).
-- To provide custom validation messages implement the `httpkit.ValidationMessages` interface on your request struct (define `Messages() map[string]map[string]string`).
+**Response envelope**
 
-Example request struct (see `internals/requests/hello_request.go`):
+Every JSON response, success or failure, has exactly these fields:
+
+```json
+{"status": true, "response": {}, "request_id": "0199c1a2-7b3e-7c4a-9f10-2d5e8a1b6c3f"}
+```
+
+`status` is `true` exactly for 2xx. On failure `response` is `{"code": "...", "message": "...", "details": []}`: clients branch on `code`, never on `message`. `details` items are `{"field": "body.name", "code": "required", "message": "This field is required"}`.
+
+**Responses** (`httpkit.NewResponse(w, r)`)
+
+| Method | Result |
+|---|---|
+| `.Success(data)` | 200 (or `.Status(code)`), `data` as `response` |
+| `.Created(data)` | 201 |
+| `.Accepted()` | 202, `null` |
+| `.NoContent()` | 200, `null` (204 cannot carry the envelope) |
+| `.Items(list)` | `{"items": [...]}`, for closed lists |
+| `.Paginated(list, page, total)` | `items` plus `pagination` |
+| `.Error(err, status...)` | failure |
+
+`.Header`, `.RemoveHeader`, `.ContentType` and `.Raw` are also available; `Raw` and non JSON content types have no envelope.
+
+`Error` accepts an `*httpkit.Error` (or an error wrapping one), a string (generic code of the status, with that message below 500) or any other error, which is only logged.
+
+Predefined errors are in `network/httpkit/errors_catalog.go` (`httpkit.ErrNotFound`, ...). Use a specific one when it exists and declare your own with `httpkit.NewError`:
+
+```go
+var ErrOutOfStock = httpkit.NewError(http.StatusConflict, "out_of_stock", "No items left")
+
+httpkit.NewResponse(w, r).Error(ErrOutOfStock)
+```
+
+**Pagination**
+
+```go
+page, problem := httpkit.ParsePage(r) // ?page=1&page_size=10
+if problem != nil {
+	httpkit.NewResponse(w, r).Error(problem)
+	return
+}
+page = page.Clamp(total) // a page past the end is the last one
+users := list(page.Size, page.Offset())
+httpkit.NewResponse(w, r).Paginated(users, page, total)
+```
+
+**Requests and validation**
+
+`httpkit.ValidateRequest` decodes the JSON body (not for GET and HEAD), binds `query` tags and validates the `validate` tags:
 
 ```go
 type HelloRequest struct {
 	Name string `json:"name" query:"name" validate:"omitempty,min=3"`
 }
-```
 
-Typical usage in a handler:
-
-```go
-data, errors := httpkit.ValidateRequest(r, &HelloRequest{})
-if errors != nil {
-	httpkit.NewResponse(w, r).
-		Status(http.StatusUnprocessableEntity).
-		Error(errors)
+data, problem := httpkit.ValidateRequest(r, &HelloRequest{})
+if problem != nil {
+	httpkit.NewResponse(w, r).Error(problem)
 	return
 }
-
 req := data.(HelloRequest)
 ```
 
-**Responses**
-- Use `httpkit.NewResponse(w, r)` to build JSON (or other content-type) responses.
-- Response chain methods: `.Status(code)`, `.ContentType(ct)`, `.Header(key, value)`, `.RemoveHeader(key)`, `.Success(data)`, `.Error(err, status...)`.
-- `Success` wraps the data in a standard payload `{result: true, data: ...}`. `Error` returns `{result: false, errors: ...}` and accepts an optional status code.
+It answers `malformed_json` (400), `payload_too_large` (413, over `httpkit.MaxBodyBytes`, 1 MiB), `unsupported_media_type` (415) or `validation_failed` (422). Custom messages: implement `httpkit.ValidationMessages`.
 
-Example success response:
+**Data conventions**: `snake_case` field names, integer IDs, ISO 8601 UTC dates (`t.UTC().Truncate(time.Second)`), `null` for absent values, `[]` for empty lists.
 
-```go
-httpkit.NewResponse(w, r).Status(http.StatusOK).Success(map[string]string{"message": "ok"})
-```
+**Request ID and logs**
 
-Example error response:
+`server.InitMuxWithRoutes` applies `httpkit.Instrument`, so every request gets a UUIDv7 (`request_id` and `X-Request-ID`; an ID sent by the client is ignored), panics answer `internal_error`, unknown routes and methods use the envelope, and one JSON line is logged per request.
 
-```go
-httpkit.NewResponse(w, r).Status(http.StatusBadRequest).Error("invalid request")
-```
+- Log with `slog.InfoContext(ctx, ...)` to carry `request_id`; background work uses `context.WithoutCancel(r.Context())`.
+- `httpkit.SetIdentity(ctx, userID, workspaceID)` fills `user_id` and `workspace_id`.
+- Never log passwords, tokens, cookies, `Authorization` headers or bodies. Error texts are cleaned of quoted values, which is not a guarantee.
+- If you add CORS, expose `X-Request-ID`. Preflight requests are yours to answer, without envelope.
 
 **Middlewares and chaining**
 - Use `httpkit.Chain(handler, middlewares...)` to apply middleware functions of type `func(http.Handler) http.Handler` (see `network/httpkit/middleware.go`).
-- Example middleware: `internals/middlewares.Logging` logs requests and execution time.
+- Request logging is already done by `httpkit.Instrument`.
 
 **Database**
 - **Manager:** `database.GetDatabaseManager()` holds registered connections by name.
@@ -226,4 +259,4 @@ Notes:
 - Drivers perform a `Ping` during `Connect()` and only register on successful connection.
 
 ---
-For concrete examples, see `internals/routes/routes.go`, `internals/middlewares/logger.go` and `internals/requests/hello_request.go`.
+For concrete examples, see `internals/routes/routes.go` and `internals/requests/hello_request.go` in the starter.
