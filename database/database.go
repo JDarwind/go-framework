@@ -1,7 +1,9 @@
 package database
 
 import (
+	"errors"
 	"fmt"
+	"maps"
 	"sync"
 )
 
@@ -67,6 +69,24 @@ func (dbManager *DatabaseManager) RemoveDbFromList(name string) *DatabaseManager
 	defer dbManager.mu.Unlock()
 	delete(dbManager.databaseConnectionsMap, name)
 	return dbManager
+}
+
+// CloseAll closes and unregisters every registered database.
+func CloseAll() error {
+	manager := GetDatabaseManager()
+	manager.mu.RLock()
+	connections := maps.Clone(manager.databaseConnectionsMap)
+	manager.mu.RUnlock()
+
+	// Closed without the lock: drivers unregister themselves in Close.
+	var errs []error
+	for name, db := range connections {
+		if err := db.Close(); err != nil {
+			errs = append(errs, fmt.Errorf("database %s: %w", name, err))
+		}
+		manager.RemoveDbFromList(name)
+	}
+	return errors.Join(errs...)
 }
 
 func (dbManager *DatabaseManager) GetDatabaseConnection(name string) (Database, error) {

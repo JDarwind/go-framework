@@ -72,6 +72,9 @@ func applyDefaults(cfg *types.Config) {
 		cfg.ProjectConfig = &types.ProjectConfig{}
 	}
 	server := &cfg.ProjectConfig.Server
+	if server.Host == "" {
+		server.Host = GetEnv("APP_HOST", "")
+	}
 	if server.Port == "" {
 		server.Port = GetEnv("APP_PORT", "8081")
 	}

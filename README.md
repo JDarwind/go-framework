@@ -10,9 +10,36 @@ go get github.com/JDarwind/go-framework
 
 This project is not affiliated with the Go authors or maintainers. It contains opinionated code meant to speed up bootstrapping and must not be considered production-ready by design: use it at your own risk.
 
+## Start an application
+
+`framework` loads the configuration, starts the features, serves the router and shuts everything down on SIGINT or SIGTERM:
+
+```go
+f := framework.New(project.Config, features.All()) // features.All includes feature.WebAPI: true
+f.Routes(func() (http.Handler, error) { return routes.NewRouter(), nil })
+if err := f.Run(); err != nil {
+	log.Fatal(err)
+}
+```
+
+Add your own startup and shutdown code with `Use`, and change the web server with `ConfigureServer`:
+
+```go
+f.Use(framework.Component{
+	Name:  "worker",
+	Start: func(ctx context.Context, cfg *types.Config) error { return worker.Start(ctx) },
+	Stop:  func(ctx context.Context) error { return worker.Wait(ctx) },
+})
+f.ConfigureServer(func(s *http.Server) { s.WriteTimeout = 2 * time.Minute })
+```
+
+Order: features, then components as added, then the router and the server. Shutdown is the reverse and closes the databases; it also runs when the startup fails halfway. `Stop` is called only for components whose `Start` succeeded.
+
+Server defaults: read header 5s, read 15s, write 30s (raise it for long downloads or streaming), idle 1m, shutdown 10s.
+
 ## Configuration
 
-Pass a function returning your `*types.Config` as `config.ConfigOptions.Config`: it overrides the server settings and carries your own values in `ApplicationConfigs`. Use `config.GetEnv(name, default)` to read environment variables. Empty server fields default to port `APP_PORT` (or `8081`) and prefix `/`.
+Pass a function returning your `*types.Config` as `config.ConfigOptions.Config`: it overrides the server settings and carries your own values in `ApplicationConfigs`. Use `config.GetEnv(name, default)` to read environment variables. Empty server fields default to host `APP_HOST` (all interfaces), port `APP_PORT` (or `8081`) and prefix `/`.
 
 ## Features
 
@@ -26,6 +53,7 @@ err := feature.Start(configurations, feature.Flags{feature.Database: true})
 |---|---|---|---|
 | `feature.Database` | Connects every declared database at startup and registers it in `database.GetDatabaseManager()` | `Databases`: `postgres.FromEnv`, `postgres.StdlibFromEnv` or `mysql.FromEnv` | see below |
 | `feature.Migration` | Creates the database of one connection if missing and applies the pending [golang-migrate](https://github.com/golang-migrate/migrate) files. Runs only with `feature.Database` | `Migrations`: `Source` (required `fs.FS`), `Connection` (`default`) | same as the connection |
+| `feature.WebAPI` | Serves your router (see Start an application) | `ProjectConfig.Server` | `APP_HOST`, `APP_PORT` |
 
 ```go
 Databases: map[string]database.Connector{"default": postgres.FromEnv},
@@ -85,7 +113,7 @@ go test ./...
 - **Config:** use `config.NewConfigManager` to initialize configuration (optionally pass `ConfigOptions`).
 - **Example router:** `internals/routes.NewRouter()` in the starter is a simple example using `network/httpkit`.
 - **Init mux:** pass your router to `server.InitMuxWithRoutes(router)` to get a `*http.ServeMux` that respects the configured prefix.
-- **Start server:** read the port from `config.GetConfigManager().GetConfig().ProjectConfig.Server.Port` and call `http.ListenAndServe`.
+- **Start server:** `framework` does all of this; by hand, read the port from `config.GetConfigManager().GetConfig().ProjectConfig.Server.Port` and call `http.ListenAndServe`.
 
 Minimal example:
 

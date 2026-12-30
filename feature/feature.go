@@ -36,6 +36,14 @@ const (
 	// Configuration: types.Config.Migrations: Source (required) and Connection ("default").
 	// The database name is the one of the connection (DB_DATABASE for "default").
 	Migration Name = "migration"
+
+	// WebAPI serves the router given to framework.Framework.Routes. It is started by
+	// package framework, not by Start.
+	//
+	// Configuration: types.Config.ProjectConfig.Server: Host, Port and Prefix.
+	//
+	// Environment, when left empty: APP_HOST (all interfaces) and APP_PORT (8081).
+	WebAPI Name = "webapi"
 )
 
 // Flags says which features are on. A missing feature is off.

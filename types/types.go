@@ -6,6 +6,8 @@ import (
 )
 
 type Server struct {
+	// Host is the address to listen on; empty means all interfaces.
+	Host   string
 	Port   string
 	Prefix string
 }
