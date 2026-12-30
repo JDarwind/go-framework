@@ -25,6 +25,7 @@ err := feature.Start(configurations, feature.Flags{feature.Database: true})
 | Feature | What it does | Configuration | Environment |
 |---|---|---|---|
 | `feature.Database` | Connects every declared database at startup and registers it in `database.GetDatabaseManager()` | `Databases`: `postgres.FromEnv`, `postgres.StdlibFromEnv` or `mysql.FromEnv` | see below |
+| `feature.Migration` | Creates the database of one connection if missing and applies the pending [golang-migrate](https://github.com/golang-migrate/migrate) files. Runs only with `feature.Database` | `Migrations`: `Source` (required `fs.FS`), `Connection` (`default`) | same as the connection |
 
 ```go
 Databases: map[string]database.Connector{"default": postgres.FromEnv},
@@ -41,6 +42,24 @@ Databases: map[string]database.Connector{"default": postgres.FromEnv},
 | `DB_SSLMODE` (Postgres) | `disable` |
 
 Connections other than `default` add their name: `analytics` reads `DB_ANALYTICS_HOST` and so on.
+
+### Migrations
+
+```go
+//go:embed *.sql
+var files embed.FS
+
+Migrations: migration.Config{Source: files}, // Connection: "legacy" to migrate another one
+```
+
+Startup order: create the database (and the Postgres `DB_SCHEMA`) if missing, connect, `up`. A failure, dirty state included, stops the startup. Creating needs the matching privilege; an existing database needs none. For rollback or recovery:
+
+```go
+migrator, err := migration.GetMigrationManager().Get("default")
+err = migrator.Steps(-1) // also Up, Version, Force
+```
+
+A custom driver supports migrations by implementing `migration.Migratable`.
 
 ## Versioning
 

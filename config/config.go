@@ -78,6 +78,9 @@ func applyDefaults(cfg *types.Config) {
 	if server.Prefix == "" {
 		server.Prefix = "/"
 	}
+	if cfg.Migrations.Connection == "" {
+		cfg.Migrations.Connection = "default"
+	}
 }
 
 // GetEnv returns the environment variable, or defaultValue when it is unset or empty.
